@@ -1,58 +1,47 @@
 import pandas as pd
-import os
 
-print("Creating Data Mart for Power BI...")
+# -------------------------------
+# Load datasets
+# -------------------------------
+superstore = pd.read_csv("../data/processed_data.csv")
+retail = pd.read_csv("../data/online_retail.csv", encoding='ISO-8859-1')
 
-# Load processed dataset
-df = pd.read_csv("data/processed_data.csv")
+# -------------------------------
+# Clean Superstore
+# -------------------------------
+superstore['Order Date'] = pd.to_datetime(superstore['Order Date'])
 
-# Convert date column
-df['Order Date'] = pd.to_datetime(df['Order Date'])
+# -------------------------------
+# Clean Retail
+# -------------------------------
+retail = retail[['InvoiceNo','Description','Quantity','Country']]
+retail.dropna(inplace=True)
+retail = retail[retail['Quantity'] > 0]
 
-# Create time columns
-df['Year'] = df['Order Date'].dt.year
-df['Month'] = df['Order Date'].dt.month
+# -------------------------------
+# Aggregate Retail Data
+# -------------------------------
+retail_summary = retail.groupby('Description').agg({
+    'Quantity':'sum'
+}).reset_index()
 
-# ----------------------------------
-# 1️⃣ Sales Summary Table
-# ----------------------------------
+retail_summary.rename(columns={
+    'Description':'Product',
+    'Quantity':'Total_Quantity_Sold'
+}, inplace=True)
 
-sales_summary = df.groupby(['Year', 'Month', 'Category']).agg(
-    Total_Sales=('Sales', 'sum'),
-    Total_Profit=('Profit', 'sum'),
-    Total_Quantity=('Quantity', 'sum')
-).reset_index()
+# -------------------------------
+# Aggregate Superstore Data
+# -------------------------------
+sales_summary = superstore.groupby('Category').agg({
+    'Sales':'sum',
+    'Profit':'sum'
+}).reset_index()
 
-# ----------------------------------
-# 2️⃣ Region Sales Table
-# ----------------------------------
+# -------------------------------
+# Save Data Mart
+# -------------------------------
+sales_summary.to_csv("../data/sales_summary.csv", index=False)
+retail_summary.to_csv("../data/product_summary.csv", index=False)
 
-region_sales = df.groupby(['Region']).agg(
-    Total_Sales=('Sales', 'sum'),
-    Total_Profit=('Profit', 'sum')
-).reset_index()
-
-# ----------------------------------
-# 3️⃣ Customer Sales Table
-# ----------------------------------
-
-customer_sales = df.groupby(['Customer ID']).agg(
-    Total_Sales=('Sales', 'sum'),
-    Total_Orders=('Order ID', 'nunique')
-).reset_index()
-
-# ----------------------------------
-# Save tables for Power BI
-# ----------------------------------
-
-os.makedirs("data", exist_ok=True)
-
-sales_summary.to_csv("data/powerbi_sales_summary.csv", index=False)
-region_sales.to_csv("data/powerbi_region_sales.csv", index=False)
-customer_sales.to_csv("data/powerbi_customer_sales.csv", index=False)
-
-print("Data Mart Created Successfully!")
-print("Files generated:")
-print("- powerbi_sales_summary.csv")
-print("- powerbi_region_sales.csv")
-print("- powerbi_customer_sales.csv")
+print("✅ Data Mart Created Successfully")
